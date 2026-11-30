@@ -22,6 +22,13 @@ export const BKL_TAGLINE = '흩어진 지식을 하나의 스펙트럼으로';
 export const BKL_APP_TITLE = 'BKL Prism';
 
 /**
+ * Prism 서비스 버전 — 대기화면 푸터 "BKL Prism v1.0.0". LibreChat 원본의
+ * `Constants.VERSION`(포크 기반 LibreChat 버전 v0.8.3)과는 별개의 값이다.
+ * 2026-11-30 정식 출시에 맞춰 1.0.0.
+ */
+export const BKL_VERSION = 'v1.0.0';
+
+/**
  * 대화 중 입력창 아래 한 줄로 두는 면책 문구. 대기화면의 버전·태그라인 푸터는
  * 대화에 들어오면 사라지고 이 문구가 그 자리를 대신한다.
  */
