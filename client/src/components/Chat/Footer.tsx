@@ -1,8 +1,7 @@
 import React, { useEffect, memo } from 'react';
 import TagManager from 'react-gtm-module';
 import ReactMarkdown from 'react-markdown';
-import { Constants } from 'librechat-data-provider';
-import { BKL_TAGLINE } from '~/components/Bkl/brand';
+import { BKL_TAGLINE, BKL_VERSION } from '~/components/Bkl/brand';
 import { useGetStartupConfig } from '~/data-provider';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -29,7 +28,7 @@ function Footer({ className }: { className?: string }) {
   const mainContentParts = (
     typeof config?.customFooter === 'string'
       ? config.customFooter
-      : 'BKL Prism ' + Constants.VERSION
+      : 'BKL Prism ' + BKL_VERSION
   ).split('|');
 
   useEffect(() => {
