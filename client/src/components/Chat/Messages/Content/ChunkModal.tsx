@@ -4,6 +4,7 @@ import { ExternalLink, X } from 'lucide-react';
 import { notifyBklSourcesChanged } from '~/utils/bklSourcesEvent';
 import { displayNameFromMeta } from '~/utils/displayName';
 import { isLibrarySource, libraryBiblioLine } from '~/utils/bklLibrary';
+import LibrarySourceActions from './LibrarySourceActions';
 
 export type BklSource = {
   source?: {
@@ -54,10 +55,7 @@ function hasImanageFolderUrl(source: BklSource | null): boolean {
 
 function hasBimsUrl(source: BklSource | null): boolean {
   const meta = source?.metadata?.[0];
-  return Boolean(
-    source?.source?.bims_url ||
-      (typeof meta?.bims_url === 'string' && meta.bims_url),
-  );
+  return Boolean(source?.source?.bims_url || (typeof meta?.bims_url === 'string' && meta.bims_url));
 }
 
 function getDocId(source: BklSource | null): string | null {
@@ -158,7 +156,11 @@ async function fetchSources(
 
 async function fetchImanageLinksByDocId(
   docId: string,
-): Promise<{ imanageUrl: string | null; imanageFolderUrl: string | null; bimsUrl: string | null } | null> {
+): Promise<{
+  imanageUrl: string | null;
+  imanageFolderUrl: string | null;
+  bimsUrl: string | null;
+} | null> {
   const resp = await fetch(`/bkl/v1/imanage-links/${encodeURIComponent(docId)}`);
   if (!resp.ok) return null;
   const data = await resp.json();
@@ -197,7 +199,9 @@ export default function ChunkModal({
     if (
       !isOpen ||
       !citationNumber ||
-      (hasImanageUrl(resolvedSource) && hasImanageFolderUrl(resolvedSource) && hasBimsUrl(resolvedSource))
+      (hasImanageUrl(resolvedSource) &&
+        hasImanageFolderUrl(resolvedSource) &&
+        hasBimsUrl(resolvedSource))
     ) {
       return;
     }
@@ -302,6 +306,17 @@ export default function ChunkModal({
               </div>
             </div>
             <div className="ml-3 flex flex-shrink-0 items-center gap-1">
+              {/* 도서실: 사이냅 원문 보기 / 전자파일 없으면 대여 신청 (2026-11-30) */}
+              {isLibrary && (
+                <LibrarySourceActions
+                  meta={meta as Record<string, unknown> | undefined}
+                  fallbackViewer={
+                    activeSource?.source?.url ?? activeSource?.source?.embed_url ?? null
+                  }
+                  variant="label"
+                  className="h-7"
+                />
+              )}
               {isLibrary ? null : imanageUrl ? (
                 <a
                   href={imanageUrl}

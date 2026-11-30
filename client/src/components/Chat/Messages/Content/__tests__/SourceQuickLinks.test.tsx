@@ -8,6 +8,18 @@ import SourceQuickLinks from '../SourceQuickLinks';
 import { __resetImanageDetailsCache } from '~/utils/bklSourceLinks';
 import type { BklSource } from '../ChunkModal';
 
+const mockShowToast = jest.fn();
+jest.mock('@librechat/client', () => ({
+  useToastContext: () => ({ showToast: mockShowToast }),
+}));
+jest.mock('librechat-data-provider', () => {
+  const actual = jest.requireActual('librechat-data-provider');
+  return {
+    ...actual,
+    request: { ...actual.request, post: jest.fn().mockResolvedValue({ ok: true }) },
+  };
+});
+
 function src(meta: Record<string, unknown>, source?: Record<string, string>): BklSource {
   return { document: ['x'], metadata: [meta], source } as unknown as BklSource;
 }
@@ -47,18 +59,51 @@ describe('SourceQuickLinks', () => {
     expect(screen.queryByLabelText(/BIMS/)).toBeNull();
   });
 
-  it('LIB 코퍼스: 원문 뷰어 하나만', () => {
+  it('LIB 코퍼스: 사이냅 "원문 보기" 버튼 하나만 (pdf, 전자파일 있음)', () => {
     render(
       <SourceQuickLinks
-        source={src({ doc_id: 'd3', source_library: 'LIB' }, { url: '/v1/source-files/d3' })}
+        source={src(
+          {
+            doc_id: 'd3',
+            source_library: 'LIB',
+            file_name: '63342.pdf.md',
+            matter_uid: 'LIB_63342',
+          },
+          { url: '/v1/source-files/d3' },
+        )}
+      />,
+    );
+    const btn = screen.getByLabelText('도서실 원문 보기');
+    expect(btn.tagName).toBe('BUTTON');
+    expect(btn).toHaveAttribute('data-library-action', 'synap');
+    expect(screen.queryByLabelText(/iManage/)).toBeNull();
+    expect(screen.queryByLabelText(/BIMS/)).toBeNull();
+  });
+
+  it('LIB 코퍼스: 전자파일 없음(has_file=false) → 대여 신청 버튼', () => {
+    render(
+      <SourceQuickLinks
+        source={src({ source_library: 'LIB', has_file: false, library_title: '민법총칙' })}
+      />,
+    );
+    const btn = screen.getByLabelText(/대여 신청/);
+    expect(btn).toHaveAttribute('data-library-action', 'loan');
+    expect(screen.queryByLabelText('도서실 원문 보기')).toBeNull();
+  });
+
+  it('LIB 코퍼스: 사이냅 미지원 확장자면 기존 뷰어 링크로 폴백', () => {
+    render(
+      <SourceQuickLinks
+        source={src(
+          { source_library: 'LIB', source_rel_path: 'x/63342.epub' },
+          { url: '/v1/source-files/d3' },
+        )}
       />,
     );
     expect(screen.getByLabelText('도서실 원문 보기')).toHaveAttribute(
       'href',
       '/v1/source-files/d3',
     );
-    expect(screen.queryByLabelText(/iManage/)).toBeNull();
-    expect(screen.queryByLabelText(/BIMS/)).toBeNull();
   });
 
   it('폴더·BIMS 가 비어 있으면 /bkl/v1/imanage-links 로 보강한다', async () => {

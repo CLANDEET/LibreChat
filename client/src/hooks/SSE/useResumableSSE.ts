@@ -246,7 +246,7 @@ export default function useResumableSSE(
                 notifyBklSourcesChanged();
                 console.log('[ResumableSSE] Sources moved to messageId', _respMsgId);
               } else if (_bklRid) {
-                fetch(`http://localhost:8000/v1/sources/${_bklRid}`)
+                fetch(`/bkl/v1/sources/${_bklRid}`)
                   .then((r) => r.json())
                   .then((srcData) => {
                     win.__bklSources[_respMsgId] = srcData.sources ?? srcData;
@@ -451,7 +451,7 @@ export default function useResumableSSE(
                 const win = window as any;
                 win.__bklSources = win.__bklSources ?? {};
                 const pendingKey = `_pending_${currentStreamId}`;
-                fetch(`http://localhost:8000/v1/sources/${_bklRid}`)
+                fetch(`/bkl/v1/sources/${_bklRid}`)
                   .then((r) => r.json())
                   .then((srcData) => {
                     // 그 사이 sources_replace 가 완전한 배열을 넣었다면 건드리지

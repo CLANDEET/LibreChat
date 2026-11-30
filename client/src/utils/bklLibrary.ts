@@ -53,6 +53,66 @@ export function libraryCategoryLabel(raw: unknown): string | null {
   return CATEGORY_LABELS[key] ?? raw.trim();
 }
 
+function metaStr(meta: MetaLike, ...keys: string[]): string | null {
+  if (!meta) return null;
+  for (const k of keys) {
+    const v = meta[k];
+    if (typeof v === 'string' && v.trim()) return v.trim();
+    if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  }
+  return null;
+}
+
+/** 전자파일 유무. 명시적으로 "없음"일 때만 false — 인덱스된 청크는 파일에서 왔으므로 기본 true. */
+export function libraryHasFile(meta: MetaLike): boolean {
+  const v = meta?.has_file;
+  if (v === false || v === 0) return false;
+  if (typeof v === 'string') {
+    const s = v.trim().toLowerCase();
+    if (s === 'false' || s === 'n' || s === '0' || s === 'no') return false;
+  }
+  return true;
+}
+
+export type LibraryFileInfo = {
+  hasFile: boolean;
+  /** 도서실 공유 루트 기준 상대 경로 ("63342.pdf"). 없으면 null. */
+  sourceRelPath: string | null;
+  title: string | null;
+  author: string | null;
+  category: string | null;
+  ref: string | null;
+  /** BIMS 도서 ID — payload library_id, 없으면 matter_uid "LIB_63342" 의 숫자 */
+  libraryId: string | null;
+  fileName: string | null;
+};
+
+/**
+ * 도서실 출처의 원문·대여 신청에 필요한 값. 백엔드(generate.py)가 library_* 와
+ * source_rel_path/has_file 을 실어 주고, 없으면 raw payload 키로 폴백한다.
+ */
+export function libraryFileInfo(meta: MetaLike): LibraryFileInfo {
+  const fileName = metaStr(meta, 'file_name', 'name');
+  let sourceRelPath = metaStr(meta, 'source_rel_path', 'file_path');
+  if (!sourceRelPath && fileName) {
+    // OCR 산출물 이름 "63342.pdf.md" → 원본 "63342.pdf"
+    sourceRelPath = fileName.replace(/\.md$/i, '');
+  }
+  const uid = metaStr(meta, 'matter_uid') ?? '';
+  const libraryId =
+    metaStr(meta, 'library_id') ?? (uid.startsWith('LIB_') ? uid.slice(4) || null : null);
+  return {
+    hasFile: libraryHasFile(meta),
+    sourceRelPath,
+    title: metaStr(meta, 'library_title', 'bims_case_name'),
+    author: metaStr(meta, 'library_author', 'client_name', 'custom1_description'),
+    category: libraryCategoryLabel(meta?.library_category ?? meta?.custom4),
+    ref: metaStr(meta, 'library_ref', 'ref'),
+    libraryId,
+    fileName,
+  };
+}
+
 /** "저자 · 분류" 한 줄. 둘 다 없으면 null. */
 export function libraryBiblioLine(meta: MetaLike): string | null {
   if (!meta) return null;

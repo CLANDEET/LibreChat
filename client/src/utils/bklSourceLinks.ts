@@ -3,7 +3,7 @@
  *
  *   사건(M)      iM 뷰어 · iM 폴더 · BIMS
  *   지식DB(DB)   iM 뷰어 · iM 폴더            (bims_url 없음)
- *   도서관(LIB)  원문 뷰어(source_url)         (iM · BIMS 모두 없음)
+ *   도서실(LIB)  사이냅 원문 보기 / 대여 신청   (iM · BIMS 모두 없음, 2026-11-30)
  *
  * 2026-11-24: 청크를 눌러 한 뎁스 들어가야 iM/BIMS 링크가 보이는 게 번거롭다는
  * 의견 → 인용 청크 목록 행에 세 링크를 바로 노출한다. 캐시된 출처에 폴더/BIMS
@@ -25,6 +25,8 @@ export type SourceLinkSet = {
   bims: string | null;
   /** doc_id 조회가 아직 진행 중인지 (disabled 표시용) */
   loading: boolean;
+  /** LIB 전용 — 사이냅 원문/대여 신청에 쓰는 metadata[0] */
+  libraryMeta?: Record<string, unknown> | null;
 };
 
 type Meta = Record<string, unknown>;
@@ -74,6 +76,7 @@ export function linkSetFromSource(source: BklSource | null | undefined): SourceL
       folderKind: null,
       bims: null,
       loading: false,
+      libraryMeta: m,
     };
   }
   const folder = str(s.imanage_folder_url) ?? str(m.imanage_folder_url);
