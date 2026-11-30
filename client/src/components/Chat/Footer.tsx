@@ -26,9 +26,7 @@ function Footer({ className }: { className?: string }) {
   );
 
   const mainContentParts = (
-    typeof config?.customFooter === 'string'
-      ? config.customFooter
-      : 'BKL Prism ' + BKL_VERSION
+    typeof config?.customFooter === 'string' ? config.customFooter : 'BKL Prism ' + BKL_VERSION
   ).split('|');
 
   useEffect(() => {

@@ -4,9 +4,13 @@ import { useRecoilState } from 'recoil';
 import { Info, X } from 'lucide-react';
 import store from '~/store';
 import { cn } from '~/utils';
+import { useSearchCoverage } from '~/utils/bklSearchCoverage';
 
 /**
- * BKL: 상단 안내 banner — BKL Prism 정식 출시 예정 안내와 검색 범위(2026.10.31 까지 종결 사건) 명시.
+ * BKL: 상단 안내 banner — 정식 출시 안내 + 검색 가능 기준일(그 날짜까지 종결된 사건).
+ *
+ *   기준일은 ai-api /v1/public/search-coverage (daily_sync_jobs 최신 completed sync_date)
+ *   에서 읽고, 응답 전·실패 시 2026-10-31 폴백. 표기는 "yyyy. mm. dd." 하나만 (2026-11-30).
  *
  *   디자인:
  *     - 단색 amber tint (그라데이션 없음 — 사용자 피드백). 좌측 Info 아이콘 + 본문 + 우측 X.
@@ -17,6 +21,7 @@ import { cn } from '~/utils';
 export default function BklTopBanner() {
   const [dismissed, setDismissed] = useRecoilState(store.topBannerDismissed);
   const { conversationId } = useParams();
+  const coverage = useSearchCoverage();
 
   // 새로운 채팅(URL에 conversationId 파라미터가 없거나 'new'일 경우) 진입 시 배너 표시 상태 초기화
   useEffect(() => {
@@ -34,7 +39,7 @@ export default function BklTopBanner() {
       className={cn(
         'w-full border-b border-amber-300/50',
         'bg-amber-50 text-amber-900',
-        // BKL: 다크모드에서 /10 같은 투명도를 쓰면 뒤가 비쳐서 그라데이션처럼 
+        // BKL: 다크모드에서 /10 같은 투명도를 쓰면 뒤가 비쳐서 그라데이션처럼
         // 보인다는 피드백 반영. 완전히 불투명한(solid) 단색 배경색으로 강제 고정.
         'dark:border-amber-900 dark:bg-[#3d2e15] dark:text-amber-100',
       )}
@@ -48,13 +53,13 @@ export default function BklTopBanner() {
           <p className="font-semibold">BKL Prism 서비스 안내</p>
           <div className="mt-0.5 text-amber-800 dark:text-amber-200">
             <p>
-              본 서비스는 정식 출시를 앞두고 있으며,{' '}
-              <span className="font-bold underline">2026년 10월 말(2026.10.31)까지 종결된 사건</span>
-              에 한해 검색이 제공됩니다.
+              BKL Prism이 정식 출시되었습니다. 현재{' '}
+              <span className="font-bold underline" data-testid="bkl-coverage-date">
+                {coverage.display}
+              </span>{' '}
+              종결 사건까지 검색할 수 있습니다.
             </p>
-            <p className="mt-0.5 sm:mt-0">
-              그 이후 종결 사건 및 진행 중 사건 자료는 검색 결과에서 누락될 수 있으며, 검색 가능 기간이 갱신되면 본 공지를 통해 안내드릴 예정입니다.
-            </p>
+            <p className="mt-0.5 sm:mt-0">검색 가능 기간은 일 단위로 갱신될 예정입니다.</p>
           </div>
         </div>
         <button
@@ -67,7 +72,7 @@ export default function BklTopBanner() {
           aria-label="서비스 안내 닫기"
           title="닫기"
           className={cn(
-            'relative z-10 -mr-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md self-center',
+            'relative z-10 -mr-1 inline-flex h-7 w-7 shrink-0 items-center justify-center self-center rounded-md',
             'text-amber-700 hover:bg-amber-500/20 hover:text-amber-900',
             'dark:text-amber-300 dark:hover:bg-amber-500/20 dark:hover:text-amber-100',
             'focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50',
