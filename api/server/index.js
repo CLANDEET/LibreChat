@@ -193,6 +193,7 @@ const startServer = async () => {
   app.use('/api/tags', routes.tags);
   app.use('/api/mcp', routes.mcp);
   app.use('/api/bkl-survey', require('./routes/bklSurvey'));
+  app.use('/api/bkl-library', require('./routes/bklLibrary'));
 
   /** 404 for unmatched API routes */
   app.use('/api', apiNotFound);

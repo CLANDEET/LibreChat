@@ -1,14 +1,15 @@
 import React from 'react';
-import { BookOpen, Building2, ExternalLink, Folder } from 'lucide-react';
+import { Building2, ExternalLink, Folder } from 'lucide-react';
 import type { BklSource } from './ChunkModal';
 import { cn } from '~/utils';
 import { useSourceLinks, type SourceLinkSet } from '~/utils/bklSourceLinks';
+import LibrarySourceActions from './LibrarySourceActions';
 
 /**
  * 인용 출처 행에 바로 붙는 3단 링크 — iM 뷰어 · iM 폴더 · BIMS.
  *
  * 코퍼스별 세트 (utils/bklSourceLinks):
- *   M   뷰어 · 폴더 · BIMS   /   DB  뷰어 · 폴더   /   LIB  원문 뷰어
+ *   M   뷰어 · 폴더 · BIMS   /   DB  뷰어 · 폴더   /   LIB  사이냅 원문 보기 또는 대여 신청
  * 해당 코퍼스에서 기대되는데 아직 없는 링크는 비활성 버튼으로 자리를 지켜
  * 행마다 폭이 들쭉날쭉하지 않게 한다 (조회 중이면 title 로 표시).
  *
@@ -101,13 +102,10 @@ export function SourceQuickLinksView({
   if (links.corpus === 'LIB') {
     return (
       <span className={cn('flex shrink-0 items-center', className)} data-corpus="LIB">
-        <LinkItem
-          href={links.viewer}
-          label="원문 뷰어"
-          title="도서실 원문 보기"
-          icon={<BookOpen size={size} aria-hidden="true" />}
+        <LibrarySourceActions
+          meta={links.libraryMeta}
+          fallbackViewer={links.viewer}
           variant={variant}
-          loading={links.loading}
         />
       </span>
     );
