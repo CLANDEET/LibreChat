@@ -158,14 +158,17 @@
       const j = await A.getJSON('/sync/daily/history?limit=30');
       const syncs = j.syncs || [];
       if (!syncs.length) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="10">실행 이력이 없습니다</td></tr>';
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="11">실행 이력이 없습니다</td></tr>';
         return;
       }
       tbody.innerHTML = syncs.map((s) => {
         const cs = s.changes_summary || {};
         const rs = s.result_summary || {};
-        const running = s.status === 'running' || s.status === 'accepted';
+        const running = s.status === 'running' || s.status === 'accepted' || s.status === 'pending';
         const dur = rs.duration_seconds != null ? Math.round(rs.duration_seconds) + 's' : '—';
+        const abortBtn = running
+          ? `<button class="btn-link danger sync-abort-btn" data-job="${A.escHtml(s.job_id)}" title="컨테이너 재시작 등으로 고착된 잡을 failed 처리">중단/정리</button>`
+          : '—';
         return `<tr class="sync-row${running ? ' sync-running' : ''}" data-job="${A.escHtml(s.job_id)}" style="cursor:pointer;">
           <td style="white-space:nowrap;">${A.fmtKST(s.started_at || s.created_at)}</td>
           <td>${A.escHtml(s.date || '')}</td>
@@ -177,6 +180,7 @@
           <td>${rs.failed != null ? A.fmtNum(rs.failed) : '—'}</td>
           <td>${dur}</td>
           <td style="white-space:nowrap;">${verifyBadge(rs)}</td>
+          <td style="white-space:nowrap;">${abortBtn}</td>
         </tr>`;
       }).join('');
       // 실행 중 job 이 있으면 자동으로 진행 패널 연결
@@ -185,7 +189,7 @@
         startPolling(runningRow.dataset.job);
       }
     } catch (e) {
-      tbody.innerHTML = `<tr class="empty-row"><td colspan="10">이력 조회 실패: ${A.escHtml(e.message)}</td></tr>`;
+      tbody.innerHTML = `<tr class="empty-row"><td colspan="11">이력 조회 실패: ${A.escHtml(e.message)}</td></tr>`;
     }
   }
 
@@ -322,7 +326,21 @@
     document.getElementById('sync-preview-panel').style.display = 'none';
   });
   document.getElementById('sync-history-refresh').addEventListener('click', loadHistory);
-  document.getElementById('sync-history-tbody').addEventListener('click', (ev) => {
+  document.getElementById('sync-history-tbody').addEventListener('click', async (ev) => {
+    const abortBtn = ev.target.closest('.sync-abort-btn');
+    if (abortBtn) {
+      ev.stopPropagation();
+      const jobId = abortBtn.dataset.job;
+      if (!confirm(`동기화 작업 ${jobId} 을(를) 중단(failed) 처리할까요?\n(실제 워커 프로세스가 돌고 있다면 별도 중지가 필요합니다)`)) return;
+      try {
+        await A.sendJSON('POST', '/sync/daily/' + encodeURIComponent(jobId) + '/abort', { reason: 'aborted from admin-ui' });
+        if (currentJobId === jobId) stopPolling();
+        await loadHistory();
+      } catch (e) {
+        alert('중단 실패: ' + e.message);
+      }
+      return;
+    }
     const row = ev.target.closest('tr.sync-row');
     if (row && row.dataset.job) openDetail(row.dataset.job);
   });

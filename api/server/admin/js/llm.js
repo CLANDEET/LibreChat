@@ -16,6 +16,8 @@
     indexing: '색인',
     summarizer: '요약',
     system_task: '시스템',
+    proxy: '프록시 (외부앱)',
+    external: '외부 적재',
   };
   const data = { summary: null, daily: null, users: null, models: null, prices: null, recent: null };
   let modelOptionsLoaded = false;
@@ -63,7 +65,9 @@
     set('llm-c-calls', A.fmtNum(t.calls));
     set('llm-c-calls-sub', '이전 기간 ' + A.fmtNum(p.calls) + A.fmtDelta(t.calls, p.calls));
     set('llm-c-in', fmtTok(t.input_tokens));
-    set('llm-c-in-sub', '캐시 ' + fmtTok(t.cached_tokens) + ' 포함' + A.fmtDelta(t.input_tokens, p.input_tokens));
+    const hitRate = t.cache_hit_rate != null ? ` · 적중 ${fmtPct(t.cache_hit_rate)}` : '';
+    const cwTxt = t.cache_write_tokens ? ` · 쓰기 ${fmtTok(t.cache_write_tokens)}` : '';
+    set('llm-c-in-sub', `캐시 ${fmtTok(t.cached_tokens)}${cwTxt}${hitRate}` + A.fmtDelta(t.input_tokens, p.input_tokens));
     set('llm-c-out', fmtTok(t.output_tokens));
     set('llm-c-out-sub', 'thinking ' + fmtTok(t.thinking_tokens) + A.fmtDelta(t.output_tokens, p.output_tokens));
     set('llm-c-err', fmtPct(t.error_rate));
@@ -126,6 +130,36 @@
       prefillPriceForm(b.dataset.priceModel);
       document.getElementById('llm-price-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }));
+
+    // 소스별 (내부/프록시/외부 서비스) & 사건별 (matter_uid) 집계 (023)
+    const srcBody = document.getElementById('llm-sources-tbody');
+    if (srcBody) {
+      const srcs = j.by_source || [];
+      srcBody.innerHTML = srcs.length
+        ? srcs.map((s) => `<tr>
+            <td><code>${A.escHtml(s.source || 'prism')}</code></td>
+            <td class="num">${A.fmtNum(s.calls)}</td>
+            <td class="num">${fmtTok(s.input_tokens)}</td>
+            <td class="num">${fmtTok(s.cached_tokens)}</td>
+            <td class="num">${fmtTok(s.output_tokens)}</td>
+            <td class="num">${fmtPct(s.error_rate)}</td>
+            <td class="num"><b>${fmtUsd(s.cost_usd)}</b></td>
+          </tr>`).join('')
+        : '<tr class="empty-row"><td colspan="7">데이터 없음</td></tr>';
+    }
+    const matBody = document.getElementById('llm-matters-tbody');
+    if (matBody) {
+      const mats = (j.by_matter || []).filter((m) => m.matter_uid);
+      matBody.innerHTML = mats.length
+        ? mats.map((m) => `<tr>
+            <td><code>${A.escHtml(m.matter_uid)}</code></td>
+            <td class="num">${A.fmtNum(m.calls)}</td>
+            <td class="num">${fmtTok(m.input_tokens)}</td>
+            <td class="num">${fmtTok(m.output_tokens)}</td>
+            <td class="num"><b>${fmtUsd(m.cost_usd)}</b></td>
+          </tr>`).join('')
+        : '<tr class="empty-row"><td colspan="5">사건 귀속 데이터 없음</td></tr>';
+    }
   }
 
   /* ── 일별 추이 ─────────────────────────────────────────────── */
@@ -240,6 +274,8 @@
       document.getElementById('llm-p-in').value = row.usd_per_m_input ?? '';
       document.getElementById('llm-p-out').value = row.usd_per_m_output ?? '';
       document.getElementById('llm-p-cached').value = row.usd_per_m_cached ?? '';
+      const cwEl = document.getElementById('llm-p-cache-write');
+      if (cwEl) cwEl.value = row.usd_per_m_cache_write ?? '';
       document.getElementById('llm-p-note').value = row.note || '';
       setPriceMsg(`${model} · ${row.effective_from} 행을 수정합니다 (같은 날짜로 저장하면 덮어씀)`);
     } else {
@@ -257,7 +293,7 @@
     data.prices = j.rows;
     const tbody = document.getElementById('llm-prices-tbody');
     if (!j.rows.length) {
-      tbody.innerHTML = '<tr class="empty-row"><td colspan="8">등록된 단가가 없습니다. 위 폼에서 모델별 단가를 입력하세요.</td></tr>';
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="9">등록된 단가가 없습니다. 위 폼에서 모델별 단가를 입력하세요.</td></tr>';
       return;
     }
     tbody.innerHTML = j.rows.map((r) => `<tr${r.current ? '' : ' class="row-muted"'} data-price-id="${r.id}">
@@ -266,6 +302,7 @@
       <td class="num">${fmtPrice(r.usd_per_m_input)}</td>
       <td class="num">${fmtPrice(r.usd_per_m_output)}</td>
       <td class="num">${fmtPrice(r.usd_per_m_cached)}</td>
+      <td class="num">${fmtPrice(r.usd_per_m_cache_write)}</td>
       <td class="text-clip" title="${A.escHtml(r.note || '')}">${A.escHtml(r.note || '')}</td>
       <td style="white-space:nowrap">${A.fmtKST(r.updated_at)}</td>
       <td style="white-space:nowrap">
@@ -297,6 +334,7 @@
     const inp = document.getElementById('llm-p-in').value;
     const out = document.getElementById('llm-p-out').value;
     const cached = document.getElementById('llm-p-cached').value;
+    const cacheWrite = (document.getElementById('llm-p-cache-write') || {}).value ?? '';
     const note = document.getElementById('llm-p-note').value.trim();
     if (!model) return setPriceMsg('모델명을 입력하세요.', true);
     if (inp === '' || out === '') return setPriceMsg('입력/출력 단가는 필수입니다 (USD / 1M tokens).', true);
@@ -310,10 +348,14 @@
         usd_per_m_input: Number(inp),
         usd_per_m_output: Number(out),
         usd_per_m_cached: cached === '' ? null : Number(cached),
+        usd_per_m_cache_write: cacheWrite === '' ? null : Number(cacheWrite),
         note: note || null,
       });
       setPriceMsg(`저장됨 · ${model} (${from || '오늘'}부터 적용). 비용을 다시 집계했습니다.`);
-      ['llm-p-in', 'llm-p-out', 'llm-p-cached', 'llm-p-note'].forEach((id) => { document.getElementById(id).value = ''; });
+      ['llm-p-in', 'llm-p-out', 'llm-p-cached', 'llm-p-cache-write', 'llm-p-note'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
       await Promise.all([loadPrices(), loadModels(), loadSummary(), loadDaily(), loadUsers(), loadActive()]);
     } catch (e) {
       setPriceMsg('저장 실패: ' + e.message, true);

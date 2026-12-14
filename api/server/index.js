@@ -69,6 +69,12 @@ const startServer = async () => {
   initializeFileStorage(appConfig);
   await performStartupChecks(appConfig);
   await updateInterfacePermissions(appConfig);
+  try {
+    const { refreshMaintenanceCache } = require('./services/Config/bklMaintenance');
+    await refreshMaintenanceCache();
+  } catch (err) {
+    logger.warn('[bklMaintenance] startup cache load skipped', err?.message || err);
+  }
 
   const indexPath = path.join(appConfig.paths.dist, 'index.html');
   let indexHTML = fs.readFileSync(indexPath, 'utf8');

@@ -211,6 +211,58 @@ router.use('/llm-usage', llmUsageCache, async (req, res) => {
   }
 });
 
+/**
+ * FastAPI 색인 실패·재처리 큐 프록시: /admin-api/indexing/* → ai-api /admin/indexing/*
+ */
+router.use('/indexing', async (req, res) => {
+  const baseUrl = process.env.BKL_API_BASE_URL || 'http://bkl-api:8000';
+  const targetUrl = `${baseUrl}/admin/indexing${req.url}`;
+  const headers = { Accept: 'application/json' };
+  if (process.env.IRE_API_TOKEN) {
+    headers.Authorization = `Bearer ${process.env.IRE_API_TOKEN}`;
+  }
+  try {
+    const response = await axios({
+      method: req.method,
+      url: targetUrl,
+      data: ['GET', 'HEAD'].includes(req.method.toUpperCase()) ? undefined : req.body,
+      headers: req.method === 'GET' ? headers : { ...headers, 'Content-Type': 'application/json' },
+      timeout: 120_000,
+      validateStatus: () => true,
+    });
+    res.status(response.status).json(response.data);
+  } catch (err) {
+    logger.error('[bklAdmin/indexing] upstream error', err?.message || err);
+    res.status(502).json({ error: 'indexing upstream error', detail: String(err?.message || err) });
+  }
+});
+
+/**
+ * FastAPI 통합 운영 현황·헬스·가명화 정책 프록시: /admin-api/ops/* → ai-api /admin/ops/*
+ */
+router.use('/ops', async (req, res) => {
+  const baseUrl = process.env.BKL_API_BASE_URL || 'http://bkl-api:8000';
+  const targetUrl = `${baseUrl}/admin/ops${req.url}`;
+  const headers = { Accept: 'application/json' };
+  if (process.env.IRE_API_TOKEN) {
+    headers.Authorization = `Bearer ${process.env.IRE_API_TOKEN}`;
+  }
+  try {
+    const response = await axios({
+      method: req.method,
+      url: targetUrl,
+      data: ['GET', 'HEAD'].includes(req.method.toUpperCase()) ? undefined : req.body,
+      headers: req.method === 'GET' ? headers : { ...headers, 'Content-Type': 'application/json' },
+      timeout: 60_000,
+      validateStatus: () => true,
+    });
+    res.status(response.status).json(response.data);
+  } catch (err) {
+    logger.error('[bklAdmin/ops] upstream error', err?.message || err);
+    res.status(502).json({ error: 'ops upstream error', detail: String(err?.message || err) });
+  }
+});
+
 router.use((err, _req, res, _next) => {
   logger.error('[bkl-admin-api] request failed', err);
   res.status(500).json({ error: String(err.message || err) });
