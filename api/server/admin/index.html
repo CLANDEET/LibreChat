@@ -635,25 +635,101 @@
     <div class="tab-panel" id="panel-sync">
       <div class="page-header">
         <div>
-          <div class="page-title">일배치 동기화</div>
-          <div class="page-sub">BIMS/iManage 변경사항(신규 종결사건 · 메타데이터 · 파일)을 검색 인덱스(Qdrant · OpenSearch · PostgreSQL)에 반영합니다 · <b>정기 대량 배치는 워커 CLI(<code>daily_sync_range.sh</code>)로 실행하며, API 재시작으로 고착된 잡은 이력에서 중단/정리할 수 있습니다.</b></div>
+          <div class="page-title">일배치 동기화 &amp; 분산 작업 큐</div>
+          <div class="page-sub">어드민에서 날짜 범위를 등록하면 <code>bkl_ops.task_runs</code>에 적재되고, 워커 3노드(<code>aw03</code>/<code>aw04</code>/<code>aw05</code>)가 SSH 없이 Pull 분산 실행합니다.</div>
         </div>
       </div>
 
-      <div class="form-panel">
-        <div class="form-row"><label>기준일</label><input type="date" id="sync-date" style="max-width:180px;" /></div>
-        <div class="form-row"><label>처리 유형</label>
-          <span style="display:flex; gap:16px; align-items:center;">
-            <label style="display:flex; gap:5px; align-items:center; font-weight:400;"><input type="checkbox" id="sync-type-new" checked /> 신규 종결사건</label>
-            <label style="display:flex; gap:5px; align-items:center; font-weight:400;"><input type="checkbox" id="sync-type-meta" checked /> 메타데이터 변경</label>
-            <label style="display:flex; gap:5px; align-items:center; font-weight:400;"><input type="checkbox" id="sync-type-files" checked /> 파일 변경</label>
-          </span>
+      <!-- 워커 클러스터 상태 & 일시정지 제어 -->
+      <div class="table-panel">
+        <div class="table-header">
+          <span class="table-title">워커 클러스터 상태 (Pull 폴러)</span>
+          <span class="table-sub" id="tq-control-status">확인 중...</span>
+          <button class="btn-refresh" style="margin-left:auto;" id="btn-tq-toggle-pause">워커 일시정지</button>
+          <button class="btn-refresh" id="btn-tq-refresh">↻</button>
         </div>
-        <div class="form-actions">
-          <button class="btn-refresh" id="btn-sync-preview">변경사항 미리보기</button>
-          <button class="btn-export" id="btn-sync-run">동기화 실행</button>
+        <div id="tq-workers-bar" style="padding:10px 16px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:13px;">
+          <span class="user-email">워커 조회 중...</span>
         </div>
-        <div id="sync-msg" style="font-size:13px; color:#6b7280; margin-top:8px;"></div>
+      </div>
+
+      <!-- 계열별 분산 작업 등록 (matter / dblib / library) -->
+      <div class="table-panel">
+        <div class="table-header">
+          <span class="table-title">분산 작업 등록 (날짜 범위 · 샤드 · 선택적 워커 고정)</span>
+          <span class="table-sub" id="tq-family-status">계열별 최신 실측일 조회 중...</span>
+        </div>
+        <div class="llm-price-form">
+          <div class="form-row">
+            <label>계열</label>
+            <select id="tq-kind" class="select-inline">
+              <option value="matter">matter · 사건 일배치 (3노드 LPT 즉시 지원)</option>
+              <option value="dblib">dblib · 지식DB (2단계 / 커스텀 훅)</option>
+              <option value="library">library · 도서실 (2단계 / aw03 고정)</option>
+            </select>
+            <label>시작일</label><input type="date" id="sync-date" style="max-width:165px;" />
+            <label>종료일</label><input type="date" id="sync-date-to" style="max-width:165px;" />
+          </div>
+          <div class="form-row" id="tq-matter-types-row">
+            <label>처리 유형</label>
+            <span style="display:flex; gap:14px; align-items:center;">
+              <label style="display:flex; gap:5px; align-items:center; font-weight:400;"><input type="checkbox" id="sync-type-new" checked /> 신규 종결사건</label>
+              <label style="display:flex; gap:5px; align-items:center; font-weight:400;"><input type="checkbox" id="sync-type-meta" checked /> 메타데이터 변경</label>
+              <label style="display:flex; gap:5px; align-items:center; font-weight:400;"><input type="checkbox" id="sync-type-files" checked /> 파일 변경</label>
+            </span>
+          </div>
+          <div class="form-row">
+            <label>샤드 수</label>
+            <select id="tq-shards" class="select-inline" title="matter/dblib 3노드 분산 시 3, 단일 노드 시 1">
+              <option value="">자동 (matter/dblib=3, library=1)</option>
+              <option value="3">3 (3노드 병렬)</option>
+              <option value="1">1 (단일 샤드)</option>
+            </select>
+            <label>워커 고정</label>
+            <select id="tq-target-worker" class="select-inline" title="비우면 유휴 워커가 자동 분담 (장애 시 자동 인수)">
+              <option value="">자동 (유휴 워커)</option>
+              <option value="aw03">aw03 (.3 고정)</option>
+              <option value="aw04">aw04 (.4 고정)</option>
+              <option value="aw05">aw05 (.5 고정)</option>
+            </select>
+            <label>실패 시</label>
+            <select id="tq-on-error" class="select-inline">
+              <option value="continue">다음 날짜 계속 진행</option>
+              <option value="stop">후속 날짜 일괄 중단</option>
+            </select>
+            <label style="display:flex; gap:5px; align-items:center; font-weight:400;"><input type="checkbox" id="tq-dry-run" /> dry-run</label>
+          </div>
+          <div class="form-actions">
+            <button class="btn-refresh" id="btn-sync-preview" title="시작일 1일 기준 즉시 변경사항 조회 (기존 동기 API)">시작일 변경사항 미리보기</button>
+            <button class="btn-export" id="btn-tq-enqueue">분산 큐에 등록</button>
+          </div>
+          <div id="sync-msg" style="font-size:13px; color:#6b7280; margin-top:8px;"></div>
+        </div>
+      </div>
+
+      <!-- 분산 작업 큐 목록 -->
+      <div class="table-panel">
+        <div class="table-header">
+          <span class="table-title">분산 작업 큐 (bkl_ops.task_runs)</span>
+          <span class="table-sub">클러스터 전체 동시 활성 1건 배타 실행 · 행 클릭 시 샤드별 로그 tail 및 실측치 조회</span>
+        </div>
+        <div class="table-scroll" style="max-height:360px;">
+          <table>
+            <thead><tr><th>ID</th><th>계열</th><th>대상</th><th>상태</th><th>샤드</th><th>실행 워커</th><th>요청자</th><th>시작 (KST)</th><th>작업</th></tr></thead>
+            <tbody id="tq-runs-tbody"><tr class="empty-row"><td colspan="9">로딩 중...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 분산 작업 샤드 로그 패널 -->
+      <div class="table-panel" id="tq-log-panel" style="display:none;">
+        <div class="table-header">
+          <span class="table-title">샤드 상세 &amp; 로그 tail</span>
+          <span class="table-sub" id="tq-log-sub"></span>
+          <button class="btn-refresh" style="margin-left:auto;" id="tq-log-refresh">↻</button>
+          <button class="btn-refresh" id="tq-log-close">닫기</button>
+        </div>
+        <div id="tq-log-body" style="padding:12px 16px;"></div>
       </div>
 
       <div class="table-panel" id="sync-preview-panel" style="display:none;">
