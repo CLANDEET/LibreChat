@@ -263,6 +263,32 @@ router.use('/ops', async (req, res) => {
   }
 });
 
+/**
+ * FastAPI 분산 작업 큐 프록시: /admin-api/tasks/* → ai-api /admin/tasks/*
+ */
+router.use('/tasks', async (req, res) => {
+  const baseUrl = process.env.BKL_API_BASE_URL || 'http://bkl-api:8000';
+  const targetUrl = `${baseUrl}/admin/tasks${req.url}`;
+  const headers = { Accept: 'application/json' };
+  if (process.env.IRE_API_TOKEN) {
+    headers.Authorization = `Bearer ${process.env.IRE_API_TOKEN}`;
+  }
+  try {
+    const response = await axios({
+      method: req.method,
+      url: targetUrl,
+      data: ['GET', 'HEAD'].includes(req.method.toUpperCase()) ? undefined : req.body,
+      headers: req.method === 'GET' ? headers : { ...headers, 'Content-Type': 'application/json' },
+      timeout: 60_000,
+      validateStatus: () => true,
+    });
+    res.status(response.status).json(response.data);
+  } catch (err) {
+    logger.error('[bklAdmin/tasks] upstream error', err?.message || err);
+    res.status(502).json({ error: 'tasks upstream error', detail: String(err?.message || err) });
+  }
+});
+
 router.use((err, _req, res, _next) => {
   logger.error('[bkl-admin-api] request failed', err);
   res.status(500).json({ error: String(err.message || err) });
