@@ -91,6 +91,60 @@ async function clearModelSettings() {
   await db.collection(COLLECTION).deleteOne({ key: 'models' });
 }
 
+/**
+ * 시스템 점검 모드 런타임 설정 (`key: 'maintenance'`).
+ * @returns {Promise<{enabled: boolean, until: string, message: string}|null>}
+ */
+async function getMaintenanceSettings() {
+  try {
+    const db = getDb();
+    if (!db) {
+      return null;
+    }
+    const doc = await db.collection(COLLECTION).findOne({ key: 'maintenance' });
+    if (!doc) {
+      return null;
+    }
+    return {
+      enabled: Boolean(doc.enabled),
+      until: typeof doc.until === 'string' ? doc.until : '',
+      message: typeof doc.message === 'string' ? doc.message : '',
+      updatedAt: doc.updatedAt || null,
+    };
+  } catch (err) {
+    logger.warn('[bklAppSettings] failed to read maintenance settings', err);
+    return null;
+  }
+}
+
+async function setMaintenanceSettings({ enabled, until, message }) {
+  const db = getDb();
+  if (!db) {
+    throw new Error('MongoDB not connected');
+  }
+  await db.collection(COLLECTION).updateOne(
+    { key: 'maintenance' },
+    {
+      $set: {
+        enabled: Boolean(enabled),
+        until: typeof until === 'string' ? until.trim() : '',
+        message: typeof message === 'string' ? message.trim() : '',
+        updatedAt: new Date(),
+      },
+      $setOnInsert: { key: 'maintenance', createdAt: new Date() },
+    },
+    { upsert: true },
+  );
+}
+
+async function clearMaintenanceSettings() {
+  const db = getDb();
+  if (!db) {
+    throw new Error('MongoDB not connected');
+  }
+  await db.collection(COLLECTION).deleteOne({ key: 'maintenance' });
+}
+
 module.exports = {
   COLLECTION,
   DEFAULT_ENDPOINT,
@@ -98,4 +152,7 @@ module.exports = {
   applyModelSettings,
   setModelSettings,
   clearModelSettings,
+  getMaintenanceSettings,
+  setMaintenanceSettings,
+  clearMaintenanceSettings,
 };

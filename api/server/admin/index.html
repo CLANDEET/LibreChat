@@ -25,6 +25,7 @@
     <div class="topbar-brand">BKL Prism <em>어드민</em></div>
     <nav class="topbar-tabs">
       <button class="tab-btn active" data-tab="analytics">통계</button>
+      <button class="tab-btn" data-tab="ops">운영 현황</button>
       <button class="tab-btn" data-tab="llm">모델·과금</button>
       <button class="tab-btn" data-tab="history">질의 이력</button>
       <button class="tab-btn" data-tab="users">사용자</button>
@@ -133,6 +134,123 @@
     </div>
 
 
+    <!-- ════ 운영 현황 탭 (인프라 헬스 · 4계열 실측 · 색인 실패/재처리 큐) ════ -->
+    <div class="tab-panel" id="panel-ops">
+      <div class="page-header">
+        <div>
+          <div class="page-title">운영 현황</div>
+          <div class="page-sub">로그 추정이 아닌 실제 저장소(Qdrant · OpenSearch · PostgreSQL bkl_meta/bkl_ops) 실측 기준</div>
+        </div>
+      </div>
+
+      <div class="table-panel">
+        <div class="table-header">
+          <span class="table-title">인프라 헬스</span>
+          <span class="table-sub" id="ops-health-summary">확인 중...</span>
+        </div>
+        <div class="ops-health-grid" id="ops-health-grid"></div>
+      </div>
+
+      <div class="cards-row" id="ops-families-cards">
+        <div class="card"><div class="card-label">레거시 색인 (bkl_ops)</div><div class="card-value" id="ops-c-legacy">—</div><div class="card-sub" id="ops-c-legacy-sub">—</div></div>
+        <div class="card"><div class="card-label">일배치 동기화</div><div class="card-value" id="ops-c-sync">—</div><div class="card-sub" id="ops-c-sync-sub">—</div></div>
+        <div class="card"><div class="card-label">Library 문서</div><div class="card-value" id="ops-c-library">—</div><div class="card-sub" id="ops-c-library-sub">—</div></div>
+        <div class="card"><div class="card-label">DB-Lib 지식문서</div><div class="card-value" id="ops-c-dblib">—</div><div class="card-sub" id="ops-c-dblib-sub">—</div></div>
+        <div class="card"><div class="card-label">미해결 색인 실패</div><div class="card-value" id="ops-c-failures">—</div><div class="card-sub" id="ops-c-failures-sub">—</div></div>
+      </div>
+
+      <div class="table-panel">
+        <div class="table-header">
+          <span class="table-title">레거시 색인 상세 (bkl_ops.legacy_index_progress)</span>
+          <span class="table-sub">진행률 · PK 구조 및 미기록 배치 경고</span>
+        </div>
+        <div id="ops-legacy-detail"></div>
+      </div>
+
+      <div class="charts-row cols-2">
+        <div class="table-panel" style="margin-bottom:0;">
+          <div class="table-header"><span class="table-title">Qdrant 컬렉션 실측</span><span class="table-sub">points_count</span></div>
+          <div class="table-scroll" style="max-height:280px;">
+            <table>
+              <thead><tr><th>컬렉션</th><th>상태</th><th>포인트</th><th>인덱싱 벡터</th></tr></thead>
+              <tbody id="ops-qdrant-tbody"><tr class="empty-row"><td colspan="4">로딩 중...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="table-panel" style="margin-bottom:0;">
+          <div class="table-header"><span class="table-title">OpenSearch 인덱스 실측</span><span class="table-sub">docs.count · store.size</span></div>
+          <div class="table-scroll" style="max-height:280px;">
+            <table>
+              <thead><tr><th>인덱스</th><th>상태</th><th>문서 수</th><th>용량</th></tr></thead>
+              <tbody id="ops-os-tbody"><tr class="empty-row"><td colspan="4">로딩 중...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-panel" style="margin-top:14px;">
+        <div class="table-header">
+          <span class="table-title">색인 실패 원장 &amp; 재처리 큐 등록</span>
+          <span class="table-sub" id="ops-fail-count"></span>
+        </div>
+        <div class="llm-price-form" style="border-bottom:1px solid #f3f4f6;">
+          <div class="form-row">
+            <label>컬렉션</label><input type="text" id="ops-fail-collection" placeholder="전체 (예: bkl_prod_vF)" style="max-width:190px;" />
+            <label>단계</label>
+            <select id="ops-fail-stage" class="select-inline">
+              <option value="">전체</option>
+              <option value="ocr">ocr</option>
+              <option value="parse">parse</option>
+              <option value="chunk">chunk</option>
+              <option value="embed">embed</option>
+              <option value="summary">summary</option>
+            </select>
+            <label>상태</label>
+            <select id="ops-fail-resolved" class="select-inline">
+              <option value="false" selected>미해결</option>
+              <option value="true">해결됨</option>
+              <option value="all">전체</option>
+            </select>
+            <input type="text" id="ops-fail-q" placeholder="파일명 / 오류 검색" style="flex:1; min-width:160px;" />
+            <button class="btn-refresh" id="ops-fail-search-btn">조회</button>
+          </div>
+          <div class="form-row">
+            <label>재처리 옵션</label>
+            <input type="number" id="ops-ov-max-pages" placeholder="max_pdf_pages (예: 200)" style="max-width:180px;" />
+            <select id="ops-ov-engine" class="select-inline">
+              <option value="">OCR 엔진 기본</option>
+              <option value="mistral">mistral</option>
+              <option value="datalab">datalab</option>
+              <option value="local">local</option>
+            </select>
+            <input type="text" id="ops-ov-model" placeholder="요약/메타 model (선택)" style="max-width:180px;" />
+            <input type="text" id="ops-ov-note" placeholder="메모 (선택)" style="flex:1;" />
+            <button class="btn-export" id="ops-retry-enqueue-btn">선택 항목 재처리 큐 등록</button>
+          </div>
+          <div id="ops-retry-msg" class="form-msg"></div>
+        </div>
+        <div class="table-scroll" style="max-height:360px;">
+          <table>
+            <thead><tr><th><input type="checkbox" id="ops-fail-check-all" /></th><th>실패 시각</th><th>컬렉션</th><th>단계</th><th>분류</th><th>파일</th><th>오류 요약</th></tr></thead>
+            <tbody id="ops-fail-tbody"><tr class="empty-row"><td colspan="7">로딩 중...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="table-panel">
+        <div class="table-header">
+          <span class="table-title">색인 재처리 큐 (indexing_retry_jobs)</span>
+          <button class="btn-refresh" style="margin-left:auto;" id="ops-retry-refresh">↻</button>
+        </div>
+        <div class="table-scroll" style="max-height:280px;">
+          <table>
+            <thead><tr><th>job_id</th><th>컬렉션</th><th>상태</th><th>파일 수</th><th>overrides</th><th>등록 시각</th><th>작업</th></tr></thead>
+            <tbody id="ops-retry-tbody"><tr class="empty-row"><td colspan="7">로딩 중...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- ════ 모델·과금 탭 (llm_usage 토큰 적재 집계 + llm_prices 단가) ════ -->
     <div class="tab-panel" id="panel-llm">
       <div class="page-header">
@@ -148,6 +266,8 @@
             <option value="indexing">indexing · 색인 메타 추출</option>
             <option value="summarizer">summarizer · 문서/사건 요약</option>
             <option value="system_task">system_task · 제목 등</option>
+            <option value="proxy">proxy · 외부앱 프록시</option>
+            <option value="external">external · 외부 적재</option>
           </select>
           <select id="llm-model" class="select-inline" title="모델"><option value="">전체 모델</option></select>
           <div id="range-llm"></div>
@@ -188,7 +308,28 @@
         </div>
       </div>
 
-      <div class="table-panel">
+      <div class="charts-row cols-2">
+        <div class="table-panel" style="margin-bottom:0;">
+          <div class="table-header"><span class="table-title">소스별 (내부 · 프록시 · 외부)</span><span class="table-sub">X-Prism / BKL_USAGE_INGEST_KEYS 귀속</span></div>
+          <div class="table-scroll" style="max-height:260px;">
+            <table>
+              <thead><tr><th>소스</th><th>호출</th><th>입력</th><th>캐시</th><th>출력</th><th>실패율</th><th>추정 비용</th></tr></thead>
+              <tbody id="llm-sources-tbody"><tr class="empty-row"><td colspan="7">로딩 중...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="table-panel" style="margin-bottom:0;">
+          <div class="table-header"><span class="table-title">사건별 상위 (matter_uid)</span><span class="table-sub">비용 상위 30건</span></div>
+          <div class="table-scroll" style="max-height:260px;">
+            <table>
+              <thead><tr><th>matter_uid</th><th>호출</th><th>입력</th><th>출력</th><th>추정 비용</th></tr></thead>
+              <tbody id="llm-matters-tbody"><tr class="empty-row"><td colspan="5">로딩 중...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-panel" style="margin-top:14px;">
         <div class="table-header"><span class="table-title">사용자별 상위</span><span class="table-sub">lc_user_id 귀속 · 귀속 없는 행(워커 색인·요약)은 "시스템"</span></div>
         <div class="table-scroll" style="max-height:380px;">
           <table>
@@ -227,7 +368,8 @@
           <div class="form-row">
             <label>입력 $/1M</label><input type="number" id="llm-p-in" min="0" step="0.0001" placeholder="0.30" />
             <label>출력 $/1M</label><input type="number" id="llm-p-out" min="0" step="0.0001" placeholder="2.50" />
-            <label>캐시 $/1M</label><input type="number" id="llm-p-cached" min="0" step="0.0001" placeholder="(비우면 입력 단가)" />
+            <label>캐시 읽기 $/1M</label><input type="number" id="llm-p-cached" min="0" step="0.0001" placeholder="(비우면 입력 단가)" />
+            <label>캐시 쓰기 $/1M</label><input type="number" id="llm-p-cache-write" min="0" step="0.0001" placeholder="(Anthropic 등, 비우면 입력)" />
           </div>
           <div class="form-row">
             <label>메모</label><input type="text" id="llm-p-note" placeholder="예: 2026-11 공식 단가" />
@@ -237,8 +379,8 @@
         </div>
         <div class="table-scroll" style="max-height:320px;">
           <table>
-            <thead><tr><th>모델</th><th>적용 시작일</th><th>입력</th><th>출력</th><th>캐시</th><th>메모</th><th>수정</th><th></th></tr></thead>
-            <tbody id="llm-prices-tbody"><tr class="empty-row"><td colspan="8">로딩 중...</td></tr></tbody>
+            <thead><tr><th>모델</th><th>적용 시작일</th><th>입력</th><th>출력</th><th>캐시 읽기</th><th>캐시 쓰기</th><th>메모</th><th>수정</th><th></th></tr></thead>
+            <tbody id="llm-prices-tbody"><tr class="empty-row"><td colspan="9">로딩 중...</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -494,7 +636,7 @@
       <div class="page-header">
         <div>
           <div class="page-title">일배치 동기화</div>
-          <div class="page-sub">BIMS/iManage 변경사항(신규 종결사건 · 메타데이터 · 파일)을 검색 인덱스(Qdrant · OpenSearch · PostgreSQL)에 반영합니다</div>
+          <div class="page-sub">BIMS/iManage 변경사항(신규 종결사건 · 메타데이터 · 파일)을 검색 인덱스(Qdrant · OpenSearch · PostgreSQL)에 반영합니다 · <b>정기 대량 배치는 워커 CLI(<code>daily_sync_range.sh</code>)로 실행하며, API 재시작으로 고착된 잡은 이력에서 중단/정리할 수 있습니다.</b></div>
         </div>
       </div>
 
@@ -549,8 +691,8 @@
         </div>
         <div class="table-scroll" style="max-height:420px;">
           <table>
-            <thead><tr><th>일시 (KST)</th><th>기준일</th><th>상태</th><th>신규</th><th>메타</th><th>파일</th><th>성공</th><th>오류</th><th>소요</th><th>검증</th></tr></thead>
-            <tbody id="sync-history-tbody"><tr class="empty-row"><td colspan="10">로딩 중...</td></tr></tbody>
+            <thead><tr><th>일시 (KST)</th><th>기준일</th><th>상태</th><th>신규</th><th>메타</th><th>파일</th><th>성공</th><th>오류</th><th>소요</th><th>검증</th><th>작업</th></tr></thead>
+            <tbody id="sync-history-tbody"><tr class="empty-row"><td colspan="11">로딩 중...</td></tr></tbody>
           </table>
         </div>
         <div style="padding:6px 16px 10px; font-size:12px; color:#6b7280;">행을 클릭하면 항목별 처리 로그와 스토리지 검증 결과를 볼 수 있습니다</div>
@@ -709,6 +851,63 @@
         <div class="form-hint" id="settings-status" style="margin-top:8px;"></div>
       </div>
       </div>
+
+      <!-- 시스템 점검 모드 (재시작 없이 즉시 반영) -->
+      <div class="table-panel">
+        <div class="table-header">
+          <span class="table-title">시스템 점검 모드</span>
+          <span class="table-sub" id="maint-status">조회 중...</span>
+        </div>
+        <div class="form-panel" style="box-shadow:none; border:none; margin:0;">
+          <div class="form-row"><label>점검 활성화</label><input type="checkbox" id="maint-enabled" /><span class="form-hint">켜면 일반 사용자 로그인이 차단되고 안내 문구가 표시됩니다 (어드민 페이지는 유지)</span></div>
+          <div class="form-row"><label>종료 예정</label><input type="text" id="maint-until" placeholder="예: 12월 20일(일) 18:00" /></div>
+          <div class="form-row"><label>안내 문구</label><input type="text" id="maint-message" placeholder="(비우면 종료 예정 기준 기본 문구 사용)" /></div>
+          <div class="form-actions">
+            <button class="btn-refresh" id="btn-maint-reset">환경변수 기본값으로 복귀</button>
+            <button class="btn-export" id="btn-maint-save">저장</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 비식별화(가명화) 정책 관리 (ai-api masking_policy CRUD) -->
+      <div class="table-panel">
+        <div class="table-header">
+          <span class="table-title">비식별화(가명화) 정책 관리</span>
+          <span class="table-sub">global → group → user → matter 중 가장 높은 레벨 + 커스텀 용어 합집합이 적용됩니다</span>
+        </div>
+        <div class="notice-bar" id="masking-env-banner" style="margin:12px 16px 0;">환경변수 기본값 조회 중...</div>
+        <div class="llm-price-form" style="border-bottom:1px solid #f3f4f6;">
+          <div class="form-row">
+            <label>스코프</label>
+            <select id="masking-scope" class="select-inline">
+              <option value="matter">matter (사건)</option>
+              <option value="user">user (사용자)</option>
+              <option value="group">group (그룹)</option>
+              <option value="global">global (전역)</option>
+            </select>
+            <label>대상 키</label><input type="text" id="masking-key" placeholder="matter_uid / user_sid / group_sid / *" style="max-width:200px;" />
+            <label>레벨</label>
+            <select id="masking-level" class="select-inline">
+              <option value="0">L0 (Baseline만)</option>
+              <option value="1">L1 (+고유식별/연락처)</option>
+              <option value="2">L2 (+인명/사건/기관)</option>
+              <option value="3">L3 (최대 가명화)</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label>커스텀 용어</label><input type="text" id="masking-terms" placeholder="쉼표 구분 (예: 프로젝트 알파, 비밀코드)" style="flex:1;" />
+            <label>메모</label><input type="text" id="masking-note" placeholder="사유 (선택)" style="max-width:220px;" />
+            <button class="btn-export" id="btn-masking-save">저장</button>
+          </div>
+          <div id="masking-msg" class="form-msg"></div>
+        </div>
+        <div class="table-scroll" style="max-height:300px;">
+          <table>
+            <thead><tr><th>스코프</th><th>대상 키</th><th>레벨</th><th>커스텀 용어</th><th>메모</th><th>작업</th></tr></thead>
+            <tbody id="masking-tbody"><tr class="empty-row"><td colspan="6">로딩 중...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
   </main>
@@ -746,10 +945,11 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="/admin/vendor/xlsx.full.min.js"></script>
+<script src="/admin/vendor/chart.umd.min.js"></script>
 <script src="/admin/js/core.js"></script>
 <script src="/admin/js/analytics.js"></script>
+<script src="/admin/js/ops.js"></script>
 <script src="/admin/js/backend_models.js"></script>
 <script src="/admin/js/llm.js"></script>
 <script src="/admin/js/history.js"></script>
