@@ -134,6 +134,9 @@
   async function selectUser(userId, { preserve = false } = {}) {
     if (!preserve) ui.openConvoIds.clear();
     ui.selectedUserId = userId;
+    if (A.state.currentTab === 'users') {
+      A.setUrlState({ user: userId, convo: preserve ? [...ui.openConvoIds][0] || null : null });
+    }
     renderUsersTable();
     const user = ui.users.find((u) => u.user_id === userId);
     document.getElementById('session-empty').style.display = 'none';
@@ -199,10 +202,12 @@
       row.classList.remove('open');
       wrap.style.maxHeight = '0';
       ui.openConvoIds.delete(conversationId);
+      if (A.state.currentTab === 'users') A.setUrlState({ convo: [...ui.openConvoIds][0] || null });
       return;
     }
     row.classList.add('open');
     ui.openConvoIds.add(conversationId);
+    if (A.state.currentTab === 'users') A.setUrlState({ convo: conversationId });
     const inner = wrap.querySelector('.session-messages-inner');
     if (!inner.dataset.loaded) {
       inner.innerHTML = '<div class="msg-loading">메시지 로딩 중...</div>';
@@ -492,25 +497,33 @@
    *   것을 막기 위해 프리셋을 1년으로 넓힌다 (직접 지정 기간은 건드리지 않음).
    */
   async function load(opts = {}) {
-    if (opts.userId) {
+    const urlGroup = A.getUrlParam('group');
+    if (urlGroup && !opts.userId) ui.group = urlGroup;
+
+    const targetUserId = opts.userId || (!ui.selectedUserId ? A.getUrlParam('user') : null);
+    const targetConvoId = opts.conversationId || (!ui.selectedUserId ? A.getUrlParam('convo') : null);
+
+    if (targetUserId) {
       if (opts.expandRange && range.preset() && range.preset() !== '365d') range.setPreset('365d');
       await loadUsers();
-      if (!ui.users.some((u) => u.user_id === opts.userId)) {
-        alert('사용자 목록에서 찾을 수 없습니다 (삭제된 계정일 수 있음).');
+      if (!ui.users.some((u) => u.user_id === targetUserId)) {
+        if (opts.userId) alert('사용자 목록에서 찾을 수 없습니다 (삭제된 계정일 수 있음).');
         return;
       }
-      ui.searchText = '';
-      document.getElementById('user-search').value = '';
-      ui.group = 'all';
-      document.getElementById('group-filter').value = 'all';
-      renderUsersTable();
-      await selectUser(opts.userId);
-      const userRow = document.querySelector(`#users-tbody tr[data-uid="${CSS.escape(opts.userId)}"]`);
+      if (opts.userId) {
+        ui.searchText = '';
+        document.getElementById('user-search').value = '';
+        ui.group = 'all';
+        document.getElementById('group-filter').value = 'all';
+        renderUsersTable();
+      }
+      await selectUser(targetUserId);
+      const userRow = document.querySelector(`#users-tbody tr[data-uid="${CSS.escape(targetUserId)}"]`);
       if (userRow) userRow.scrollIntoView({ block: 'center' });
-      if (opts.conversationId) {
-        const row = document.querySelector(`.session-row[data-cid="${CSS.escape(opts.conversationId)}"]`);
+      if (targetConvoId) {
+        const row = document.querySelector(`.session-row[data-cid="${CSS.escape(targetConvoId)}"]`);
         if (row) {
-          await toggleSession(row, opts.conversationId, { forceOpen: true });
+          await toggleSession(row, targetConvoId, { forceOpen: true });
           row.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
       }
@@ -569,6 +582,7 @@
   /* ── 이벤트 ───────────────────────────────────────────────── */
   document.getElementById('group-filter').addEventListener('change', (e) => {
     ui.group = e.target.value;
+    if (A.state.currentTab === 'users') A.setUrlState({ group: ui.group === 'all' ? null : ui.group });
     renderUsersTable();
   });
   document.getElementById('btn-group-insights').addEventListener('click', loadGroupInsights);

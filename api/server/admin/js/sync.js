@@ -211,6 +211,7 @@
 
   async function openTaskLog(runId) {
     currentLogRunId = runId;
+    if (A.state.currentTab === 'sync') A.setUrlState({ run: runId, job: null });
     const panel = document.getElementById('tq-log-panel');
     const sub = document.getElementById('tq-log-sub');
     const body = document.getElementById('tq-log-body');
@@ -446,6 +447,7 @@
 
   async function openDetail(jobId) {
     detailJobId = jobId;
+    if (A.state.currentTab === 'sync') A.setUrlState({ job: jobId, run: null });
     const panel = document.getElementById('sync-detail-panel');
     panel.style.display = '';
     document.getElementById('sync-detail-sub').textContent = jobId;
@@ -500,6 +502,10 @@
       loadFamilyStatus(),
       loadHistory(),
     ]);
+    const urlRun = A.getUrlParam('run');
+    const urlJob = A.getUrlParam('job');
+    if (urlRun) await openTaskLog(urlRun);
+    else if (urlJob) await openDetail(urlJob);
   }
 
   document.getElementById('tq-kind').addEventListener('change', (e) => {
@@ -548,6 +554,7 @@
   document.getElementById('tq-log-close').addEventListener('click', () => {
     document.getElementById('tq-log-panel').style.display = 'none';
     currentLogRunId = null;
+    if (A.state.currentTab === 'sync') A.setUrlState({ run: null });
   });
 
   document.getElementById('btn-sync-preview').addEventListener('click', preview);
@@ -575,6 +582,7 @@
   document.getElementById('sync-detail-close').addEventListener('click', () => {
     document.getElementById('sync-detail-panel').style.display = 'none';
     detailJobId = null;
+    if (A.state.currentTab === 'sync') A.setUrlState({ job: null });
   });
 
   A.registerTab('sync', { load });

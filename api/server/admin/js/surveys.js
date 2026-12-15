@@ -102,6 +102,7 @@
 
   /* ── 설문 목록/결과 ───────────────────────────────────────── */
   async function showResults(surveyId) {
+    if (A.state.currentTab === 'surveys') A.setUrlState({ survey: surveyId });
     const panel = document.getElementById('survey-results-panel');
     const body = document.getElementById('survey-results-body');
     panel.style.display = 'block';
@@ -196,5 +197,11 @@
   document.getElementById('btn-survey-cancel').addEventListener('click', hideSurveyForm);
   document.getElementById('btn-survey-save').addEventListener('click', saveSurvey);
 
-  A.registerTab('surveys', { load: async () => { await Promise.all([loadFeedback(), loadSurveys()]); } });
+  A.registerTab('surveys', {
+    load: async () => {
+      await Promise.all([loadFeedback(), loadSurveys()]);
+      const urlSurvey = A.getUrlParam('survey');
+      if (urlSurvey) await showResults(urlSurvey);
+    },
+  });
 })();
