@@ -58,6 +58,15 @@ export interface DocumentHit {
   source_library?: string | null;
   /** 도서관: 제목 (iManage bims_case_name). file_name 은 숫자 ID 라 display_name 이 이 값이다. */
   bims_case_name?: string | null;
+  /** 도서실(LIB): NAS 공유 기준 상대 경로 ("THESIS/84138.pdf"). 사이냅 UNC 조합에 사용. */
+  source_rel_path?: string | null;
+  /** 도서실(LIB): 전자파일 유무. false 이면 원문 보기 대신 대여 신청. */
+  has_file?: boolean | null;
+  library_title?: string | null;
+  library_author?: string | null;
+  library_category?: string | null;
+  library_ref?: string | null;
+  library_id?: string | null;
   title_match?: boolean;
   /** 매칭 단계. "exact" 가 아니면 완화 검색으로 보탠 "유사 결과". */
   match_tier?: 'exact' | 'phrase' | 'token';

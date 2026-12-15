@@ -6,6 +6,7 @@ import {
   SourceDisabledLink,
   SourcePopupLink,
 } from '~/components/Chat/Messages/Content/SourceLinkButtons';
+import LibrarySourceActions from '~/components/Chat/Messages/Content/LibrarySourceActions';
 import { useLocalize } from '~/hooks';
 import { cn, FileTypeIcon, fileExtensionLabel } from '~/utils';
 import { displayNameOf } from '~/utils/displayName';
@@ -328,7 +329,7 @@ const ResultCard: React.FC<ResultCardProps> = ({
           />
         )}
         <span className="inline-flex h-5 shrink-0 items-center rounded-sm border border-border-medium bg-surface-secondary px-1.5 text-[10px] font-semibold tabular-nums leading-none tracking-wide text-text-secondary">
-          {fileExtensionLabel(hit.file_name)}
+          {isLibrary && hit.has_file === false ? '실물' : fileExtensionLabel(hit.file_name)}
         </span>
         <FileTypeIcon name={hit.file_name} className="h-4 w-4 shrink-0" />
         <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-text-primary">
@@ -356,6 +357,13 @@ const ResultCard: React.FC<ResultCardProps> = ({
           >
             유사
           </span>
+        )}
+        {isLibrary && (
+          <LibrarySourceActions
+            meta={hit as unknown as Record<string, unknown>}
+            variant="label"
+            className="h-6"
+          />
         )}
         {imanageFileUrl && (
           <SourceExternalLink

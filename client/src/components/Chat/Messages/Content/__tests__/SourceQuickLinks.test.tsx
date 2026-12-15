@@ -91,7 +91,7 @@ describe('SourceQuickLinks', () => {
     expect(screen.queryByLabelText('도서실 원문 보기')).toBeNull();
   });
 
-  it('LIB 코퍼스: 사이냅 미지원 확장자면 기존 뷰어 링크로 폴백', () => {
+  it('LIB 코퍼스: 사이냅 미지원 확장자여도 /v1/source-files 폴백은 403 방지를 위해 비활성화한다', () => {
     render(
       <SourceQuickLinks
         source={src(
@@ -100,9 +100,37 @@ describe('SourceQuickLinks', () => {
         )}
       />,
     );
+    const btn = screen.getByLabelText(/지원하지 않는 파일 형식/);
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute('data-library-action', 'unavailable');
+  });
+
+  it('LIB 코퍼스: 확장자 없는 placeholder + /bkl/v1/source-files 폴백도 403 링크 대신 전자파일 없음 비활성', () => {
+    render(
+      <SourceQuickLinks
+        source={src(
+          { source_library: 'LIB', file_name: 'LIB_84058', matter_uid: 'LIB_84058' },
+          { url: '/bkl/v1/source-files/d3' },
+        )}
+      />,
+    );
+    const btn = screen.getByLabelText(/전자 파일이 등록되어 있지 않은 도서/);
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute('data-library-action', 'unavailable');
+  });
+
+  it('LIB 코퍼스: 사이냅 미지원 확장자 + 외부 뷰어 URL 은 폴백 링크로 연다', () => {
+    render(
+      <SourceQuickLinks
+        source={src(
+          { source_library: 'LIB', source_rel_path: 'x/63342.epub' },
+          { url: 'https://library.bkl.co.kr/viewer/63342' },
+        )}
+      />,
+    );
     expect(screen.getByLabelText('도서실 원문 보기')).toHaveAttribute(
       'href',
-      '/v1/source-files/d3',
+      'https://library.bkl.co.kr/viewer/63342',
     );
   });
 
