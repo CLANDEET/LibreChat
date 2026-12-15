@@ -5,6 +5,7 @@
   const A = window.BklAdmin;
 
   async function showViews(shareId, title) {
+    if (A.state.currentTab === 'shares') A.setUrlState({ share: shareId });
     const panel = document.getElementById('share-views-panel');
     const tbody = document.getElementById('share-views-tbody');
     panel.style.display = 'block';
@@ -88,6 +89,11 @@
           }
         });
       });
+      const urlShare = A.getUrlParam('share');
+      if (urlShare) {
+        const matched = j.data.find((s) => String(s.share_id) === String(urlShare));
+        await showViews(urlShare, matched ? matched.title : urlShare);
+      }
     } catch (e) {
       tbody.innerHTML = '<tr class="empty-row"><td colspan="7"><span class="err-text">' + A.escHtml(e.message) + '</span></td></tr>';
     }

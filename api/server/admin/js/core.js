@@ -55,7 +55,8 @@
         localStorage.setItem(TOKEN_KEY, token);
         document.getElementById('auth-overlay').style.display = 'none';
         document.getElementById('app').style.display = 'flex';
-        reloadAll();
+        const { tab } = parseLocation();
+        switchTab(tab, { force: true, replace: true, fromBoot: true, preserveQuery: true });
       } else {
         document.getElementById('auth-error').textContent = '토큰이 올바르지 않습니다';
       }
@@ -709,6 +710,61 @@
     });
   }
 
+  /* ── URL 라우팅 (/admin/<tab>?...) ────────────────────────── */
+  function validTabSet() {
+    const set = new Set(Object.keys(tabs));
+    document.querySelectorAll('.tab-btn[data-tab]').forEach((b) => set.add(b.dataset.tab));
+    return set;
+  }
+
+  /** 현재 주소에서 탭명과 query params 를 추출한다. (/admin/<tab> 우선, #tab·?tab= 호환) */
+  function parseLocation() {
+    const valid = validTabSet();
+    const params = new URLSearchParams(window.location.search);
+    const m = window.location.pathname.match(/^\/admin\/([^/?#]+)/);
+    let tab = m ? decodeURIComponent(m[1]) : '';
+    if (!tab && window.location.hash) tab = window.location.hash.replace(/^#/, '');
+    if (!tab) tab = params.get('tab') || '';
+    if (!valid.has(tab)) tab = 'analytics';
+    return { tab, params };
+  }
+
+  function buildTabUrl(tab, params) {
+    const base = '/admin/' + encodeURIComponent(tab);
+    const qs = params ? params.toString() : '';
+    return qs ? base + '?' + qs : base;
+  }
+
+  function getUrlParam(key) {
+    return new URLSearchParams(window.location.search).get(key);
+  }
+
+  /**
+   * 현재 탭 URL 의 query string 을 부분 갱신한다 (값이 null/undefined/'' 이면 제거).
+   * 새로고침(F5) 및 링크 공유 시 세부 패널 상태(선택 사용자·작업 로그·설문 결과 등)를 유지한다.
+   */
+  function setUrlState(patch, { replace = true } = {}) {
+    if (!patch || typeof patch !== 'object') return;
+    const params = new URLSearchParams(window.location.search);
+    params.delete('tab');
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null || v === undefined || v === '') params.delete(k);
+      else params.set(k, String(v));
+    }
+    const next = buildTabUrl(state.currentTab, params);
+    const cur = window.location.pathname + window.location.search;
+    if (next === cur) return;
+    const fn = replace ? 'replaceState' : 'pushState';
+    window.history[fn]({ tab: state.currentTab }, '', next);
+  }
+
+  function activateTabDom(tab) {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+    const panel = document.getElementById('panel-' + tab);
+    if (panel) panel.classList.add('active');
+  }
+
   /* ── 탭 전환 ──────────────────────────────────────────────── */
   /**
    * 탭 전환. `opts` 는 대상 탭의 load(opts) 로 그대로 넘어간다 — 다른 탭에서
@@ -716,14 +772,51 @@
    * 이미 그 탭이면 기본적으로 아무것도 안 하지만 `opts.force` 로 다시 load 한다.
    */
   function switchTab(tab, opts = {}) {
+    const valid = validTabSet();
+    if (!valid.has(tab)) tab = 'analytics';
     if (tab === state.currentTab && !opts.force) return;
     state.currentTab = tab;
     state.cacheOldest = null;
-    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
-    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-    document.getElementById('panel-' + tab).classList.add('active');
+    activateTabDom(tab);
+
+    if (!opts.fromPopState) {
+      const params = opts.preserveQuery
+        ? new URLSearchParams(window.location.search)
+        : new URLSearchParams();
+      params.delete('tab');
+      if (opts.query && typeof opts.query === 'object') {
+        for (const [k, v] of Object.entries(opts.query)) {
+          if (v === null || v === undefined || v === '') params.delete(k);
+          else params.set(k, String(v));
+        }
+      }
+      const next = buildTabUrl(tab, params);
+      const cur = window.location.pathname + window.location.search;
+      if (next !== cur) {
+        const fn = opts.replace ? 'replaceState' : 'pushState';
+        window.history[fn]({ tab }, '', next);
+      }
+    }
+
     const mod = tabs[tab];
-    if (mod && mod.load) mod.load(opts).catch(console.error);
+    if (mod && mod.load) {
+      const t0 = Date.now();
+      const el = document.getElementById('updated-text');
+      if (el) el.textContent = '로딩 중...';
+      mod.load(opts)
+        .then(() => {
+          if (el) {
+            el.textContent =
+              '업데이트 ' + new Date().toLocaleTimeString('ko-KR') + ' (' + (Date.now() - t0) + 'ms)' + cacheNote();
+          }
+        })
+        .catch((e) => {
+          if (e && e.message !== 'unauthorized') {
+            if (el) el.innerHTML = '<span class="err-text">오류: ' + escHtml(e.message) + '</span>';
+            console.error(e);
+          }
+        });
+    }
   }
 
   /* ── 리로드 ───────────────────────────────────────────────── */
@@ -760,8 +853,17 @@
     Chart.defaults.font.family =
       '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Apple SD Gothic Neo", sans-serif';
 
+    // 초기 URL (/admin/<tab>) 에 맞춰 즉시 탭 DOM 활성화 (analytics 깜빡임 방지)
+    const initial = parseLocation();
+    state.currentTab = initial.tab;
+    activateTabDom(initial.tab);
+
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+    window.addEventListener('popstate', () => {
+      const loc = parseLocation();
+      switchTab(loc.tab, { force: true, fromPopState: true, preserveQuery: true });
     });
     document.getElementById('btn-refresh').addEventListener('click', () => reloadAll({ fresh: true }));
     document.getElementById('btn-logout').addEventListener('click', () => {
@@ -781,7 +883,7 @@
       if (await verifyToken(token)) {
         document.getElementById('auth-overlay').style.display = 'none';
         document.getElementById('app').style.display = 'flex';
-        reloadAll();
+        switchTab(initial.tab, { force: true, replace: true, fromBoot: true, preserveQuery: true });
       } else {
         showAuthGate('저장된 토큰이 유효하지 않습니다. 다시 입력하세요.');
       }
@@ -812,6 +914,9 @@
     makeChart,
     beginLoading,
     beginSection,
+    getUrlParam,
+    setUrlState,
+    parseLocation,
     reloadAll,
     switchTab,
     registerTab: (name, mod) => { tabs[name] = mod; },
