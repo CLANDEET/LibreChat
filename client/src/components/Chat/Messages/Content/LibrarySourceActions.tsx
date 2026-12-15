@@ -5,7 +5,7 @@ import { NotificationSeverity } from '~/common';
 import { useToastContext } from '@librechat/client';
 import { cn } from '~/utils';
 import { libraryFileInfo, type LibraryFileInfo } from '~/utils/bklLibrary';
-import { isSynapSupported, libraryUncPath, openSynapViewer } from '~/utils/bklSynap';
+import { fileExtOf, isSynapSupported, libraryUncPath, openSynapViewer } from '~/utils/bklSynap';
 
 /**
  * 도서실(LIB) 출처의 행동 버튼 — 코퍼스별 링크 세트에서 LIB 자리.
@@ -172,10 +172,14 @@ export default function LibrarySourceActions({
   if (info.sourceRelPath && isSynapSupported(info.sourceRelPath)) {
     return <SynapViewButton info={info} variant={variant} className={className} />;
   }
-  if (fallbackViewer) {
+  // /v1/source-files/* 는 ai-api 가 도서실 NAS(\\bklfile\library\)를 읽지 못하고
+  // ACL 미매핑으로 403 FORBIDDEN raw JSON 을 반환한다 — LIB 에서는 절대 폴백 링크로 쓰지 않는다.
+  const usableFallback =
+    fallbackViewer && !/\/v1\/source-files\//.test(fallbackViewer) ? fallbackViewer : null;
+  if (usableFallback) {
     return (
       <a
-        href={fallbackViewer}
+        href={usableFallback}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="도서실 원문 보기"
@@ -188,17 +192,23 @@ export default function LibrarySourceActions({
       </a>
     );
   }
-  const t = '원문 보기 — 열 수 있는 파일이 없음';
+  const hasExt = Boolean(fileExtOf(info.sourceRelPath));
+  const unavailableTitle = hasExt
+    ? '원문 보기 불가 — 웹 뷰어에서 지원하지 않는 파일 형식입니다'
+    : '전자 파일이 등록되어 있지 않은 도서입니다';
+  const unavailableLabel = hasExt ? '열람 불가' : '전자파일 없음';
   return (
     <button
       type="button"
       disabled
-      aria-label={t}
-      title={t}
+      aria-label={unavailableTitle}
+      title={unavailableTitle}
+      onClick={(e) => e.stopPropagation()}
       className={btnClass(variant, cn('cursor-not-allowed opacity-50', className))}
+      data-library-action="unavailable"
     >
       <BookOpen size={size} aria-hidden="true" />
-      {variant === 'label' ? <span>{'원문 보기'}</span> : null}
+      {variant === 'label' ? <span>{unavailableLabel}</span> : null}
     </button>
   );
 }
