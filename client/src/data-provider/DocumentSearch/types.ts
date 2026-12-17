@@ -67,6 +67,9 @@ export interface DocumentHit {
   library_category?: string | null;
   library_ref?: string | null;
   library_id?: string | null;
+  library_reg_no?: string | null;
+  library_state?: string | null;
+  library_available?: boolean | null;
   title_match?: boolean;
   /** 매칭 단계. "exact" 가 아니면 완화 검색으로 보탠 "유사 결과". */
   match_tier?: 'exact' | 'phrase' | 'token';

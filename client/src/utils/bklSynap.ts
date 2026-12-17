@@ -24,6 +24,17 @@ export const SYNAP_OUTPUT_WEB_DIR = '/bims/bklsynap/bims';
 export const LIBRARY_UNC_ROOT = '\\\\bklfile\\library';
 export const SYNAP_TIMEOUT_MS = 60_000;
 
+/**
+ * 도서실 원문 직접 다운로드.
+ * 브라우저엔 ai-api 토큰이 없으므로 LibreChat 프록시(/bkl)를 거친다.
+ * bklProxy 가 Authorization: Bearer <IRE_API_TOKEN> 과 X-BKL-User-* 를 주입한다.
+ */
+export const LIBRARY_DOWNLOAD_URL = '/bkl/v1/library/download';
+
+export function libraryDownloadUrl(sourceRelPath: string): string {
+  return `${LIBRARY_DOWNLOAD_URL}?rel=${encodeURIComponent(sourceRelPath)}`;
+}
+
 /** 사이냅이 html 로 변환할 수 있는 확장자 */
 export const SYNAP_SUPPORTED_EXTS: ReadonlySet<string> = new Set([
   'pdf',

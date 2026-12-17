@@ -71,9 +71,11 @@ router.use(async (req, res) => {
       responseType: 'arraybuffer',
     });
 
-    const contentType = response.headers['content-type'];
-    if (contentType) {
-      res.setHeader('content-type', contentType);
+    for (const hdr of ['content-type', 'content-disposition', 'content-length', 'cache-control']) {
+      const val = response.headers[hdr];
+      if (val !== undefined) {
+        res.setHeader(hdr, val);
+      }
     }
     res.status(response.status).send(response.data);
   } catch (err) {

@@ -328,8 +328,25 @@ const ResultCard: React.FC<ResultCardProps> = ({
             className="h-4 w-4 shrink-0 cursor-pointer accent-text-primary"
           />
         )}
-        <span className="inline-flex h-5 shrink-0 items-center rounded-sm border border-border-medium bg-surface-secondary px-1.5 text-[10px] font-semibold tabular-nums leading-none tracking-wide text-text-secondary">
-          {isLibrary && hit.has_file === false ? '실물' : fileExtensionLabel(hit.file_name)}
+        <span
+          className={cn(
+            'inline-flex h-5 shrink-0 items-center rounded-sm border px-1.5 text-[10px] font-semibold tabular-nums leading-none tracking-wide',
+            isLibrary &&
+              hit.has_file === false &&
+              (hit.library_available === false ||
+                hit.library_state === '폐기' ||
+                hit.library_state === '분실')
+              ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300'
+              : 'border-border-medium bg-surface-secondary text-text-secondary',
+          )}
+        >
+          {isLibrary && hit.has_file === false
+            ? hit.library_available === false ||
+              hit.library_state === '폐기' ||
+              hit.library_state === '분실'
+              ? hit.library_state || '폐기'
+              : '실물'
+            : fileExtensionLabel(hit.file_name)}
         </span>
         <FileTypeIcon name={hit.file_name} className="h-4 w-4 shrink-0" />
         <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-text-primary">
