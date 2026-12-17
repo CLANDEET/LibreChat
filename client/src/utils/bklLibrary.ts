@@ -74,26 +74,50 @@ export function libraryHasFile(meta: MetaLike): boolean {
   return true;
 }
 
+/** 폐기·분실 등 실물 부재 상태 판정. 명시적으로 false 이거나 상태가 폐기/분실일 때만 false. */
+const GONE_STATES = new Set(['폐기', '분실']);
+
+export function libraryIsAvailable(meta: MetaLike): boolean {
+  const v = meta?.library_available;
+  if (v === false || v === 0) return false;
+  if (typeof v === 'string') {
+    const s = v.trim().toLowerCase();
+    if (s === 'false' || s === 'n' || s === '0' || s === 'no') return false;
+  }
+  const st = metaStr(meta, 'library_state');
+  if (st && GONE_STATES.has(st)) return false;
+  return true;
+}
+
 export type LibraryFileInfo = {
   hasFile: boolean;
-  /** 도서실 공유 루트 기준 상대 경로 ("63342.pdf"). 없으면 null. */
+  /** 도서실 공유 루트 기준 상대 경로 ("BOOK/21837.pdf"). 없으면 null. */
   sourceRelPath: string | null;
+  /** PG library_docs.source_rel_path 원본값(직접 다운로드 화이트리스트 일치용). 가공 금지. */
+  downloadRelPath: string | null;
   title: string | null;
   author: string | null;
   category: string | null;
   ref: string | null;
   /** BIMS 도서 ID — payload library_id, 없으면 matter_uid "LIB_63342" 의 숫자 */
   libraryId: string | null;
+  /** 이용자 안내용 도서등록번호 (library_reg_no) */
+  regNo: string | null;
+  /** 자료 상태 (보관|대출|폐기|분실|기증) */
+  state: string | null;
+  /** 대여 가능 여부 (폐기·분실이면 false) */
+  available: boolean;
   fileName: string | null;
 };
 
 /**
- * 도서실 출처의 원문·대여 신청에 필요한 값. 백엔드(generate.py)가 library_* 와
- * source_rel_path/has_file 을 실어 주고, 없으면 raw payload 키로 폴백한다.
+ * 도서실 출처의 원문·대여 신청에 필요한 값. 백엔드(generate.py / document_search.py)가
+ * library_* 와 source_rel_path/has_file 을 실어 주고, 없으면 raw payload 키로 폴백한다.
  */
 export function libraryFileInfo(meta: MetaLike): LibraryFileInfo {
   const fileName = metaStr(meta, 'file_name', 'name');
-  let sourceRelPath = metaStr(meta, 'source_rel_path', 'file_path');
+  const rawSourceRelPath = metaStr(meta, 'source_rel_path');
+  let sourceRelPath = rawSourceRelPath ?? metaStr(meta, 'file_path');
   if (!sourceRelPath && fileName) {
     // OCR 산출물 이름 "63342.pdf.md" → 원본 "63342.pdf"
     sourceRelPath = fileName.replace(/\.md$/i, '');
@@ -104,11 +128,15 @@ export function libraryFileInfo(meta: MetaLike): LibraryFileInfo {
   return {
     hasFile: libraryHasFile(meta),
     sourceRelPath,
+    downloadRelPath: rawSourceRelPath,
     title: metaStr(meta, 'library_title', 'bims_case_name'),
     author: metaStr(meta, 'library_author', 'client_name', 'custom1_description'),
     category: libraryCategoryLabel(meta?.library_category ?? meta?.custom4),
     ref: metaStr(meta, 'library_ref', 'ref'),
     libraryId,
+    regNo: metaStr(meta, 'library_reg_no'),
+    state: metaStr(meta, 'library_state'),
+    available: libraryIsAvailable(meta),
     fileName,
   };
 }

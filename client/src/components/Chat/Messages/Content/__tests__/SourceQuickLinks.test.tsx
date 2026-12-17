@@ -80,6 +80,26 @@ describe('SourceQuickLinks', () => {
     expect(screen.queryByLabelText(/BIMS/)).toBeNull();
   });
 
+  it('LIB 코퍼스: source_rel_path 가 있으면 원문 보기 + /bkl/v1/library/download 내려받기를 나란히 렌더', () => {
+    render(
+      <SourceQuickLinks
+        source={src({
+          doc_id: 'd3b',
+          source_library: 'LIB',
+          source_rel_path: 'BOOK/21837.pdf',
+          file_name: '21837.pdf.md',
+          matter_uid: 'LIB_21837',
+        })}
+      />,
+    );
+    expect(screen.getByLabelText('도서실 원문 보기')).toHaveAttribute('data-library-action', 'synap');
+    const dl = screen.getByLabelText('원문 내려받기');
+    expect(dl.tagName).toBe('A');
+    expect(dl).toHaveAttribute('href', '/bkl/v1/library/download?rel=BOOK%2F21837.pdf');
+    expect(dl).toHaveAttribute('download');
+    expect(dl).toHaveAttribute('data-library-action', 'download');
+  });
+
   it('LIB 코퍼스: 전자파일 없음(has_file=false) → 대여 신청 버튼', () => {
     render(
       <SourceQuickLinks
@@ -89,6 +109,26 @@ describe('SourceQuickLinks', () => {
     const btn = screen.getByLabelText(/대여 신청/);
     expect(btn).toHaveAttribute('data-library-action', 'loan');
     expect(screen.queryByLabelText('도서실 원문 보기')).toBeNull();
+    expect(screen.queryByLabelText('원문 내려받기')).toBeNull();
+  });
+
+  it('LIB 코퍼스: 폐기·분실(library_available=false) → 대여 신청 대신 상태 배지 표시', () => {
+    render(
+      <SourceQuickLinks
+        source={src({
+          source_library: 'LIB',
+          has_file: false,
+          library_title: '구 민법',
+          library_state: '폐기',
+          library_available: false,
+        })}
+      />,
+    );
+    const badge = screen.getByLabelText(/폐기 자료/);
+    expect(badge).toHaveAttribute('data-library-action', 'gone');
+    expect(badge).toHaveTextContent('폐기');
+    expect(screen.queryByLabelText(/대여 신청$/)).toBeNull();
+    expect(screen.queryByLabelText('원문 내려받기')).toBeNull();
   });
 
   it('LIB 코퍼스: 사이냅 미지원 확장자여도 /v1/source-files 폴백은 403 방지를 위해 비활성화한다', () => {
